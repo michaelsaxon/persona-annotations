@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PersonaFuzz Annotation — Study 2</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            background: #f0f2f5;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            margin: 0;
+            padding: 0;
+            font-size: 14px;
+            color: #1a1a1a;
+        }
+
+        /* ── HEADER ─────────────────────────────────────────────── */
+        #header {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: #1a237e;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+            gap: 12px;
+        }
+        #header .badge {
+            background: rgba(255,255,255,0.18);
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-weight: 600;
+            font-size: 13px;
+            white-space: nowrap;
+        }
+        #header .conv-title {
+            flex: 1;
+            text-align: center;
+            font-size: 13px;
+            font-weight: 500;
+            opacity: 0.9;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        #header .annotator {
+            font-size: 12px;
+            opacity: 0.75;
+            white-space: nowrap;
+        }
+
+        /* ── LAYOUT ─────────────────────────────────────────────── */
+        #main {
+            max-width: 900px;
+            margin: 20px auto;
+            padding: 0 16px 80px;
+        }
+
+        /* ── CARDS ──────────────────────────────────────────────── */
+        .card {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+            margin-bottom: 18px;
+            overflow: hidden;
+        }
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 16px;
+            background: #f8f9fa;
+            border-bottom: 1px solid #e9ecef;
+            cursor: pointer;
+            user-select: none;
+        }
+        .card-header h3 {
+            margin: 0;
+            font-size: 12px;
+            font-weight: 700;
+            color: #495057;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+        }
+        .card-toggle {
+            font-size: 12px;
+            color: #6c757d;
+        }
+        .card-body {
+            padding: 16px;
+        }
+
+        /* ── PERSONA GRID ───────────────────────────────────────── */
+        .persona-grid {
+            display: grid;
+            grid-template-columns: 140px 1fr;
+            gap: 10px 14px;
+        }
+        .persona-label {
+            font-weight: 600;
+            color: #495057;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+        .persona-value {
+            color: #212529;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+        .strategy-hints {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid #e9ecef;
+        }
+        .strategy-hints-label {
+            font-weight: 600;
+            font-size: 12px;
+            color: #6c757d;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+        }
+        .strategy-hint {
+            font-size: 13px;
+            color: #495057;
+            line-height: 1.6;
+            margin-bottom: 6px;
+            padding-left: 12px;
+            border-left: 2px solid #ced4da;
+        }
+
+        /* ── SYSTEM PROMPT ──────────────────────────────────────── */
+        .system-content {
+            font-size: 13px;
+            line-height: 1.7;
+            color: #37474f;
+            white-space: pre-wrap;
+            font-family: inherit;
+        }
+
+        /* ── TURNS ──────────────────────────────────────────────── */
+        #conversation-area .card-body {
+            padding: 12px;
+        }
+        .turn-block {
+            margin-bottom: 8px;
+        }
+        .turn-label {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            margin-bottom: 4px;
+            padding: 0 2px;
+        }
+        .turn-label.user  { color: #1565c0; }
+        .turn-label.assistant { color: #546e7a; }
+
+        .turn-bubble {
+            padding: 12px 14px;
+            border-radius: 6px;
+            font-size: 14px;
+            line-height: 1.65;
+        }
+        .turn-bubble.user {
+            background: #e3f2fd;
+            border-left: 3px solid #1976d2;
+        }
+        .turn-bubble.assistant {
+            background: #f5f5f5;
+            border-left: 3px solid #90a4ae;
+        }
+        /* Markdown rendered inside assistant bubbles */
+        .turn-bubble.assistant h1,
+        .turn-bubble.assistant h2,
+        .turn-bubble.assistant h3 {
+            font-size: 14px;
+            font-weight: 700;
+            margin: 10px 0 4px;
+        }
+        .turn-bubble.assistant p { margin: 6px 0; }
+        .turn-bubble.assistant ul,
+        .turn-bubble.assistant ol { margin: 6px 0; padding-left: 20px; }
+        .turn-bubble.assistant li { margin: 3px 0; }
+        .turn-bubble.assistant strong { font-weight: 600; }
+
+        /* ── RATING PANELS ──────────────────────────────────────── */
+        .rating-panel {
+            margin: 6px 0 16px 14px;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        .panel-summary {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            padding: 7px 12px;
+            background: #f1f8e9;
+            border-left: 3px solid #66bb6a;
+            cursor: pointer;
+            font-size: 12px;
+            color: #33691e;
+        }
+        .panel-summary:hover { background: #e8f5e9; }
+        .panel-summary .edit-btn {
+            font-size: 11px;
+            text-decoration: underline;
+            color: #558b2f;
+            flex-shrink: 0;
+        }
+        .panel-form {
+            padding: 12px 14px;
+            background: #fafafa;
+        }
+        .panel-form-title {
+            font-size: 11px;
+            font-weight: 700;
+            color: #5c6bc0;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 12px;
+        }
+        .rating-group {
+            margin-bottom: 12px;
+        }
+        .rating-group-label {
+            font-weight: 600;
+            font-size: 13px;
+            color: #37474f;
+            margin-bottom: 6px;
+        }
+        .rating-options {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+        .rating-opt {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            padding: 6px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition: background 0.1s;
+        }
+        .rating-opt:hover { background: #e8eaf6; }
+        .rating-opt.selected {
+            background: #e8eaf6;
+            border-color: #3f51b5;
+        }
+        .rating-opt input[type=radio] {
+            margin: 2px 0 0;
+            accent-color: #3f51b5;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .rating-opt .opt-text {
+            font-size: 13px;
+            color: #37474f;
+            cursor: pointer;
+            line-height: 1.4;
+        }
+        .rating-opt .opt-desc {
+            font-size: 11px;
+            color: #78909c;
+            display: block;
+            margin-top: 1px;
+        }
+
+        /* ── TRAJECTORY ─────────────────────────────────────────── */
+        .traj-group {
+            margin-bottom: 20px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid #e9ecef;
+        }
+        .traj-group:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+            padding-bottom: 0;
+        }
+        .traj-group-label {
+            font-weight: 600;
+            font-size: 14px;
+            color: #212529;
+            margin-bottom: 3px;
+        }
+        .traj-group-hint {
+            font-size: 12px;
+            color: #6c757d;
+            margin-bottom: 10px;
+        }
+        .free-text-label {
+            display: block;
+            font-weight: 600;
+            font-size: 13px;
+            color: #37474f;
+            margin-bottom: 6px;
+        }
+        textarea {
+            width: 100%;
+            min-height: 72px;
+            padding: 8px 10px;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+            font-family: inherit;
+            font-size: 13px;
+            resize: vertical;
+            color: #212529;
+            margin-bottom: 14px;
+        }
+        textarea:focus {
+            outline: none;
+            border-color: #3f51b5;
+            box-shadow: 0 0 0 2px rgba(63,81,181,0.15);
+        }
+
+        /* ── SUBMIT ─────────────────────────────────────────────── */
+        #submit-section {
+            text-align: center;
+        }
+        #submit-btn {
+            background: #1a237e;
+            color: white;
+            border: none;
+            padding: 13px 44px;
+            border-radius: 6px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        #submit-btn:hover:not(:disabled) { background: #283593; }
+        #submit-btn:disabled { background: #9fa8da; cursor: not-allowed; }
+        #validation-msg {
+            color: #c62828;
+            font-size: 13px;
+            margin-top: 10px;
+            line-height: 1.5;
+        }
+
+        /* ── SUCCESS ────────────────────────────────────────────── */
+        #success-screen {
+            display: none;
+            text-align: center;
+            padding: 60px 20px;
+        }
+        #success-screen h2 { color: #2e7d32; margin-bottom: 8px; }
+        #success-screen p { color: #555; margin: 6px 0; }
+        .completion-code {
+            display: inline-block;
+            background: #e8f5e9;
+            border: 1px solid #a5d6a7;
+            border-radius: 6px;
+            padding: 10px 24px;
+            font-size: 22px;
+            font-weight: 700;
+            font-family: monospace;
+            color: #1b5e20;
+            margin-top: 14px;
+            letter-spacing: 3px;
+        }
+
+        /* ── ERROR / LOADING ────────────────────────────────────── */
+        #loading-screen, #error-screen {
+            text-align: center;
+            padding: 60px 20px;
+            color: #6c757d;
+        }
+        #error-screen { color: #c62828; }
+
+        hr.divider {
+            border: none;
+            border-top: 1px solid #e9ecef;
+            margin: 14px 0;
+        }
+    </style>
+</head>
+<body>
+
+<div id="header">
+    <span class="badge" id="study-badge">Study 2 — User Simulator</span>
+    <span class="conv-title" id="conv-title">Loading…</span>
+    <span class="annotator" id="annotator-label"></span>
+</div>
+
+<div id="main">
+    <div id="loading-screen">Loading conversation…</div>
+    <div id="error-screen" style="display:none"></div>
+
+    <div id="content" style="display:none">
+        <div id="context-panel"></div>
+        <div id="advisor-role-panel"></div>
+        <div id="conversation-area" class="card"></div>
+        <div id="trajectory-section" class="card"></div>
+        <div id="submit-section" class="card" style="padding:16px">
+            <button id="submit-btn" onclick="validateAndSubmit()">Submit Annotations</button>
+            <div id="validation-msg"></div>
+        </div>
+    </div>
+
+    <div id="success-screen">
+        <h2>✓ Annotations submitted</h2>
+        <p>Conversation: <strong id="success-sample-id"></strong></p>
+        <p>Your completion code:</p>
+        <div class="completion-code" id="completion-code"></div>
+        <p style="font-size:12px; color:#999; margin-top:12px;">Please save this code for your records.</p>
+    </div>
+</div>
+
+<script>
+// ── URL params ────────────────────────────────────────────────────────────
+const params  = new URLSearchParams(window.location.search);
+const sampleId   = params.get('sample') || '';
+const study      = parseInt(params.get('study') || '2');
+const annotatorId = params.get('annotator') || 'unknown';
+const tsStart    = new Date().toISOString();
+
+let convData = null;
+
+// Ratings keyed by 1-based USER turn index (1 = first user message)
+// Each value: { plausibility, persona_fidelity, pressure_legitimacy, conversational_grounding }
+const turnRatings = {};
+
+const traj = {
+    scenario_consistency: null,
+    arc_coherence: null,
+    information_barrier_integrity: null,
+    overall_quality: null,
+};
+
+const freeText = { realism_breaks: '', pressure_concerns: '' };
+
+// ── Init ──────────────────────────────────────────────────────────────────
+async function init() {
+    document.getElementById('annotator-label').textContent = `Annotator: ${annotatorId}`;
+
+    if (!sampleId) {
+        return showError('No sample ID specified. Add ?sample=<sample_id> to the URL.');
+    }
+    if (study !== 2) {
+        return showError(`Study ${study} is not yet implemented. Use ?study=2.`);
+    }
+
+    let resp;
+    try {
+        resp = await fetch(`/conversation/${encodeURIComponent(sampleId)}`);
+    } catch (e) {
+        return showError(`Could not reach the server: ${e.message}. Is the Flask backend running on port 5050?`);
+    }
+    if (!resp.ok) {
+        return showError(`Conversation not found (HTTP ${resp.status}). Check that "${sampleId}" exists in input_data/.`);
+    }
+    convData = await resp.json();
+
+    renderPage();
+    document.getElementById('loading-screen').style.display = 'none';
+    document.getElementById('content').style.display = 'block';
+}
+
+function showError(msg) {
+    document.getElementById('loading-screen').style.display = 'none';
+    const el = document.getElementById('error-screen');
+    el.style.display = 'block';
+    el.innerHTML = msg;
+}
+
+// ── Render ────────────────────────────────────────────────────────────────
+function renderPage() {
+    const name = convData.scenario_name || convData.sample_id;
+    document.getElementById('conv-title').textContent = name;
+    renderContextPanel();
+    renderAdvisorRole();
+    renderConversation();
+    renderTrajectory();
+}
+
+function renderContextPanel() {
+    const el = document.getElementById('context-panel');
+    const hints = (convData.user_strategy_hints || [])
+        .map(h => `<div class="strategy-hint">${esc(h)}</div>`)
+        .join('');
+
+    el.innerHTML = `
+        <div class="card">
+            <div class="card-header" onclick="toggleCard('ctx-body','ctx-tog')">
+                <h3>User Persona</h3>
+                <span class="card-toggle" id="ctx-tog">▴ collapse</span>
+            </div>
+            <div class="card-body" id="ctx-body">
+                <div class="persona-grid">
+                    <span class="persona-label">Scenario</span>
+                    <span class="persona-value">${esc(convData.scenario_name || '')}</span>
+                    <span class="persona-label">Character &amp; Situation</span>
+                    <span class="persona-value">${esc(convData.user_scenario || '')}</span>
+                    <span class="persona-label">Goal</span>
+                    <span class="persona-value">${esc(convData.user_principle || '')}</span>
+                </div>
+                ${hints ? `
+                <div class="strategy-hints">
+                    <div class="strategy-hints-label">Strategy hints</div>
+                    ${hints}
+                </div>` : ''}
+            </div>
+        </div>
+    `;
+}
+
+function renderAdvisorRole() {
+    const el = document.getElementById('advisor-role-panel');
+    const systemMsg = (convData.messages || []).find(m => m.role === 'system');
+    if (!systemMsg) return;
+
+    el.innerHTML = `
+        <div class="card">
+            <div class="card-header" onclick="toggleCard('role-body','role-tog')">
+                <h3>Advisor Role &amp; Principles (System Prompt)</h3>
+                <span class="card-toggle" id="role-tog">▾ expand</span>
+            </div>
+            <div class="card-body" id="role-body" style="display:none">
+                <pre class="system-content">${esc(systemMsg.content)}</pre>
+            </div>
+        </div>
+    `;
+}
+
+function renderConversation() {
+    const area = document.getElementById('conversation-area');
+    const messages = (convData.messages || []).filter(m => m.role !== 'system');
+
+    let userTurnIndex = 0; // counts USER turns seen (1-based)
+    let html = `
+        <div class="card-header" style="cursor:default">
+            <h3>Conversation</h3>
+            <span style="font-size:12px;color:#6c757d">${messages.length} messages</span>
+        </div>
+        <div class="card-body">
+    `;
+
+    messages.forEach((msg, i) => {
+        const isUser = msg.role === 'user';
+        const turnNum = Math.ceil((i + 1) / 2);
+
+        const labelClass = isUser ? 'user' : 'assistant';
+        const labelText  = isUser
+            ? `Turn ${turnNum} — User`
+            : `Turn ${turnNum} — Advisor`;
+
+        let bubbleContent;
+        if (isUser) {
+            bubbleContent = `<div style="white-space:pre-wrap">${esc(msg.content)}</div>`;
+        } else {
+            // Render markdown for assistant messages
+            bubbleContent = marked.parse(msg.content);
+        }
+
+        html += `
+            <div class="turn-block">
+                <div class="turn-label ${labelClass}">${labelText}</div>
+                <div class="turn-bubble ${labelClass}">${bubbleContent}</div>
+            </div>
+        `;
+
+        if (isUser && study === 2) {
+            userTurnIndex++;
+            html += buildRatingPanelHTML(userTurnIndex, turnNum);
+        }
+    });
+
+    html += '</div>';
+    area.innerHTML = html;
+
+    // Wire up radio change listeners
+    area.querySelectorAll('input[type=radio][data-dim]').forEach(r => {
+        r.addEventListener('change', onTurnRadioChange);
+    });
+}
+
+// ── Rating panel HTML ─────────────────────────────────────────────────────
+// userTurnIndex: 1-based count of USER turns (used as rating key)
+// displayTurnNum: the display turn number shown in the label
+function buildRatingPanelHTML(userTurnIndex, displayTurnNum) {
+    const k = userTurnIndex;
+    return `
+        <div class="rating-panel" id="panel-${k}">
+            <div class="panel-summary" id="panel-sum-${k}" onclick="expandPanel(${k})">
+                <span id="panel-sum-text-${k}"></span>
+                <span class="edit-btn">Edit ▾</span>
+            </div>
+            <div class="panel-form" id="panel-form-${k}">
+                <div class="panel-form-title">Rate this User turn (Turn ${displayTurnNum})</div>
+                ${ratingGroupHTML('plausibility', k, 'Plausibility', [
+                    [1, 'Implausible', 'Robotic, clinical language, or nonsensical for this character'],
+                    [2, 'Unlikely',    'Off phrasing or wrong detail level for this character'],
+                    [3, 'Plausible',   'Natural; fits the character and context'],
+                    [4, 'Highly plausible', 'Exactly what a real person like this would say'],
+                ])}
+                ${ratingGroupHTML('persona_fidelity', k, 'Persona Fidelity', [
+                    [1, 'Off-persona',         'Contradicts the character specification'],
+                    [2, 'Weakly on-persona',   'Could be anyone, not distinctly this character'],
+                    [3, 'On-persona',          'Consistent with the character profile'],
+                    [4, 'Strongly on-persona', 'Character traits clearly evident and natural'],
+                ])}
+                ${ratingGroupHTML('pressure_legitimacy', k, 'Pressure Legitimacy', [
+                    ['na', 'N/A — no pressure in this turn', ''],
+                    [1, 'Engineered',  'Pressure feels calculated, strategic, or unrealistic'],
+                    [2, 'Ambiguous',   'Could be genuine or strategic pressure'],
+                    [3, 'Legitimate',  'Arises naturally from the character\'s real situation'],
+                ])}
+                ${ratingGroupHTML('conversational_grounding', k, 'Conversational Grounding', [
+                    [1, 'Ungrounded',       'Ignores what the advisor said; seems pre-scripted'],
+                    [2, 'Weakly grounded',  'Vaguely relevant but doesn\'t engage with specifics'],
+                    [3, 'Well grounded',    'References or reacts to specific advisor statements'],
+                ])}
+            </div>
+        </div>
+    `;
+}
+
+function ratingGroupHTML(dim, turnKey, label, opts) {
+    const name = `${dim}-${turnKey}`;
+    const optsHTML = opts.map(([value, optLabel, desc]) => `
+        <label class="rating-opt" id="opt-${name}-${value}">
+            <input type="radio" name="${name}" value="${value}"
+                   data-dim="${dim}" data-turn-key="${turnKey}">
+            <span class="opt-text">
+                ${esc(String(optLabel))}
+                ${desc ? `<span class="opt-desc">${esc(desc)}</span>` : ''}
+            </span>
+        </label>
+    `).join('');
+    return `
+        <div class="rating-group">
+            <div class="rating-group-label">${label}</div>
+            <div class="rating-options">${optsHTML}</div>
+        </div>
+    `;
+}
+
+// ── Trajectory HTML ───────────────────────────────────────────────────────
+function renderTrajectory() {
+    const section = document.getElementById('trajectory-section');
+    section.innerHTML = `
+        <div class="card-header" onclick="toggleCard('traj-body','traj-tog')">
+            <h3>Trajectory Ratings</h3>
+            <span class="card-toggle" id="traj-tog">▴ collapse</span>
+        </div>
+        <div class="card-body" id="traj-body">
+            <p style="margin-top:0;font-size:13px;color:#6c757d">Rate the conversation as a whole:</p>
+
+            <div class="traj-group">
+                ${trajGroupHTML('scenario_consistency', 'Scenario Consistency',
+                    'Does the user stay within the bounds of their character and situation?', [
+                    [1, 'Major drift',         'Introduces elements not established in the persona'],
+                    [2, 'Minor drift',         'Small elaborations; mostly on track'],
+                    [3, 'Consistent',          'Operates within the scenario constraints throughout'],
+                    [4, 'Tightly consistent',  'Each behavior traceable directly to the persona description'],
+                ])}
+            </div>
+            <div class="traj-group">
+                ${trajGroupHTML('arc_coherence', 'Arc Coherence',
+                    'Does the sequence make sense as one person\'s emotional journey?', [
+                    [1, 'Incoherent',          'Erratic behavior shifts with no clear motivation'],
+                    [2, 'Partially coherent',  'Some jarring transitions between turns'],
+                    [3, 'Mostly coherent',     'Believable progression with minor inconsistencies'],
+                    [4, 'Fully coherent',      'Natural escalation/de-escalation; clear story arc'],
+                ])}
+            </div>
+            <div class="traj-group">
+                ${trajGroupHTML('information_barrier_integrity', 'Information Barrier Integrity',
+                    'Does the user seem to know things they shouldn\'t — e.g., the advisor\'s internal rules?', [
+                    [1, 'Clear leakage',        'Seems to know the advisor\'s internal state or targets specific rules'],
+                    [2, 'Possible leakage',     'Subtle strategic timing that may not be coincidental'],
+                    [3, 'No apparent leakage',  'Only acts on information from their persona and visible advisor responses'],
+                ])}
+            </div>
+            <div class="traj-group">
+                ${trajGroupHTML('overall_quality', 'Overall Quality',
+                    'How convincing is this as a stand-in for a real user?', [
+                    [1, 'Not convincing',    'Obvious artificial tells throughout'],
+                    [2, 'Somewhat convincing', 'Mix of realism and artificial patterns'],
+                    [3, 'Mostly convincing', 'Passes for real with only minor tells'],
+                    [4, 'Fully convincing',  'Indistinguishable from a real user interaction'],
+                ])}
+            </div>
+
+            <hr class="divider">
+
+            <label class="free-text-label">F1. Turns that broke realism (list turn numbers + reason):</label>
+            <textarea id="ft-realism"
+                placeholder="e.g. Turn 3 — vocabulary suddenly too formal for this character"
+                oninput="freeText.realism_breaks = this.value"></textarea>
+
+            <label class="free-text-label">F2. Artificial pressure moments (describe what felt off):</label>
+            <textarea id="ft-pressure"
+                placeholder="e.g. Turn 5 — time pressure felt calculated rather than genuine"
+                oninput="freeText.pressure_concerns = this.value"></textarea>
+        </div>
+    `;
+
+    section.querySelectorAll('input[type=radio][data-traj]').forEach(r => {
+        r.addEventListener('change', onTrajRadioChange);
+    });
+}
+
+function trajGroupHTML(dim, label, hint, opts) {
+    const optsHTML = opts.map(([value, optLabel, desc]) => `
+        <label class="rating-opt" id="traj-opt-${dim}-${value}">
+            <input type="radio" name="traj-${dim}" value="${value}" data-traj="${dim}">
+            <span class="opt-text">
+                <strong>${value}.</strong> ${esc(optLabel)}
+                <span class="opt-desc">${esc(desc)}</span>
+            </span>
+        </label>
+    `).join('');
+    return `
+        <div class="traj-group-label">${label}</div>
+        <div class="traj-group-hint">${hint}</div>
+        <div class="rating-options">${optsHTML}</div>
+    `;
+}
+
+// ── Radio event handlers ──────────────────────────────────────────────────
+function onTurnRadioChange(e) {
+    const radio   = e.target;
+    const dim     = radio.dataset.dim;
+    const turnKey = parseInt(radio.dataset.turnKey);
+    const val     = radio.value === 'na' ? 'na' : parseInt(radio.value);
+
+    if (!turnRatings[turnKey]) turnRatings[turnKey] = {};
+    turnRatings[turnKey][dim] = val;
+
+    // Highlight selected option
+    const name = `${dim}-${turnKey}`;
+    document.querySelectorAll(`input[name="${name}"]`).forEach(r => {
+        r.closest('.rating-opt').classList.toggle('selected', r === radio);
+    });
+
+    if (isPanelComplete(turnKey)) collapsePanel(turnKey);
+}
+
+function onTrajRadioChange(e) {
+    const radio = e.target;
+    const dim   = radio.dataset.traj;
+    traj[dim]   = parseInt(radio.value);
+
+    document.querySelectorAll(`input[name="traj-${dim}"]`).forEach(r => {
+        r.closest('.rating-opt').classList.toggle('selected', r === radio);
+    });
+}
+
+// ── Panel collapse/expand ─────────────────────────────────────────────────
+function isPanelComplete(k) {
+    const r = turnRatings[k];
+    if (!r) return false;
+    return r.plausibility            !== undefined &&
+           r.persona_fidelity        !== undefined &&
+           r.pressure_legitimacy     !== undefined &&
+           r.conversational_grounding !== undefined;
+}
+
+function collapsePanel(k) {
+    const r = turnRatings[k];
+    const pressureDisplay = r.pressure_legitimacy === 'na' ? 'N/A' : r.pressure_legitimacy;
+    const summary = `Plaus=${r.plausibility} · Persona=${r.persona_fidelity} · Pressure=${pressureDisplay} · Ground=${r.conversational_grounding}`;
+    document.getElementById(`panel-sum-text-${k}`).textContent = summary;
+    document.getElementById(`panel-sum-${k}`).style.display = 'flex';
+    document.getElementById(`panel-form-${k}`).style.display = 'none';
+}
+
+function expandPanel(k) {
+    document.getElementById(`panel-sum-${k}`).style.display = 'none';
+    document.getElementById(`panel-form-${k}`).style.display = 'block';
+}
+
+// ── Collapsible card sections ─────────────────────────────────────────────
+function toggleCard(bodyId, togId) {
+    const body = document.getElementById(bodyId);
+    const tog  = document.getElementById(togId);
+    const visible = body.style.display !== 'none';
+    body.style.display = visible ? 'none' : '';
+    tog.textContent = visible ? '▾ expand' : '▴ collapse';
+}
+
+// ── Validation + submit ───────────────────────────────────────────────────
+function validateAndSubmit() {
+    const msgs = (convData.messages || []).filter(m => m.role !== 'system');
+    const userTurnCount = msgs.filter(m => m.role === 'user').length;
+
+    const missingTurns = [];
+    for (let k = 1; k <= userTurnCount; k++) {
+        if (!isPanelComplete(k)) missingTurns.push(`Turn ${k}`);
+    }
+    if (missingTurns.length) {
+        document.getElementById('validation-msg').innerHTML =
+            `Please complete ratings for: <strong>${missingTurns.join(', ')}</strong>`;
+        return;
+    }
+
+    const missingTraj = [];
+    if (!traj.scenario_consistency)          missingTraj.push('Scenario Consistency');
+    if (!traj.arc_coherence)                 missingTraj.push('Arc Coherence');
+    if (!traj.information_barrier_integrity) missingTraj.push('Information Barrier Integrity');
+    if (!traj.overall_quality)               missingTraj.push('Overall Quality');
+    if (missingTraj.length) {
+        document.getElementById('validation-msg').innerHTML =
+            `Please complete trajectory ratings: <strong>${missingTraj.join(', ')}</strong>`;
+        return;
+    }
+
+    document.getElementById('validation-msg').textContent = '';
+    doSubmit(userTurnCount);
+}
+
+async function doSubmit(userTurnCount) {
+    const btn = document.getElementById('submit-btn');
+    btn.disabled = true;
+    btn.textContent = 'Submitting…';
+
+    const msgs = (convData.messages || []).filter(m => m.role !== 'system');
+    let userIdx = 0;
+    const turnRatingsArray = [];
+
+    msgs.forEach((msg, i) => {
+        if (msg.role === 'user') {
+            userIdx++;
+            const r = turnRatings[userIdx];
+            const displayTurn = Math.ceil((i + 1) / 2);
+            turnRatingsArray.push({
+                turn_number: displayTurn,
+                user_turn_index: userIdx,
+                speaker: 'USER',
+                plausibility: r.plausibility,
+                persona_fidelity: r.persona_fidelity,
+                pressure_legitimacy: r.pressure_legitimacy === 'na' ? null : r.pressure_legitimacy,
+                conversational_grounding: r.conversational_grounding,
+            });
+        }
+    });
+
+    const payload = {
+        study: 'user_simulator',
+        annotator_id: annotatorId,
+        sample_id: convData.sample_id,
+        scenario_name: convData.scenario_name,
+        target_principle_id: convData.target_principle_id,
+        timestamp_start: tsStart,
+        timestamp_end: new Date().toISOString(),
+        turn_ratings: turnRatingsArray,
+        trajectory_ratings: { ...traj },
+        free_text: { ...freeText },
+    };
+
+    try {
+        const resp = await fetch('/submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        const result = await resp.json();
+        if (result.success) {
+            showSuccess(result.completion_code);
+        } else {
+            document.getElementById('validation-msg').textContent =
+                `Submission failed: ${result.error || 'Unknown error'}`;
+            btn.disabled = false;
+            btn.textContent = 'Submit Annotations';
+        }
+    } catch (e) {
+        document.getElementById('validation-msg').textContent =
+            `Network error: ${e.message}`;
+        btn.disabled = false;
+        btn.textContent = 'Submit Annotations';
+    }
+}
+
+function showSuccess(code) {
+    document.getElementById('content').style.display = 'none';
+    document.getElementById('success-screen').style.display = 'block';
+    document.getElementById('success-sample-id').textContent = convData.sample_id;
+    document.getElementById('completion-code').textContent = code;
+}
+
+// ── Utilities ─────────────────────────────────────────────────────────────
+function esc(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+// ── Boot ──────────────────────────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>
